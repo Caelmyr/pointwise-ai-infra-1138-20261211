@@ -1,0 +1,5 @@
+{
+  "strip":"harbor","run":"desk","batch":"noon",
+  "rows":[{"slot":0,"flags":"000","score":-2},{"slot":0,"flags":"111","score":6},
+          {"slot":1,"flags":"000","score":3},{"slot":1,"flags":"111","score":3}]
+}
