@@ -2,6 +2,7 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 from threading import Thread
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -10,11 +11,14 @@ from support import DeskCase, EDGE, REG
 from tileloom.fieldkit import bench, replay
 from tileloom.httpd import RendererServer
 
+SRC_DIR = str(Path(__file__).resolve().parents[1] / 'src')
+
 
 class TestEntry(DeskCase):
     def test_real_cli_registers_sqlite_material_for_http_readback(self):
         self.persist()
-        env = os.environ | {'PYTHONDONTWRITEBYTECODE': '1'}
+        env = os.environ | {'PYTHONDONTWRITEBYTECODE': '1',
+                            'PYTHONPATH': SRC_DIR + os.pathsep + os.environ.get('PYTHONPATH', '')}
         result = subprocess.run([sys.executable, '-m', 'tileloom', '--db', str(self.path), 'register-strip',
                                  '--json', json.dumps(REG)], capture_output=True, check=True, text=True, env=env,
                                 timeout=4)

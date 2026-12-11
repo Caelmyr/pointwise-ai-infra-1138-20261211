@@ -46,7 +46,10 @@ class RequestHandler(BaseHTTPRequestHandler):
         except (UnicodeError, json.JSONDecodeError):
             self.response(400, {'error': 'malformed JSON'})
         except Invalid as exc:
-            self.response(exc.status, {'error': str(exc)})
+            body = {'error': str(exc)}
+            if exc.details is not None:
+                body['details'] = exc.details
+            self.response(exc.status, body)
         else:
             self.response(200, result)
 

@@ -47,7 +47,11 @@ def main(argv=None):
             raw = args.file.read_text(encoding='utf-8') if args.file else args.json
             result = apply(CacheDesk(args.db), args.command, json.loads(raw))
     except (Invalid, UnicodeError, json.JSONDecodeError, OSError) as exc:
-        print(encode({'error': str(exc), 'status': getattr(exc, 'status', 400)}), file=sys.stderr)
+        payload = {'error': str(exc), 'status': getattr(exc, 'status', 400)}
+        details = getattr(exc, 'details', None)
+        if details is not None:
+            payload['details'] = details
+        print(encode(payload), file=sys.stderr)
         return 1
     print(encode(result))
     return 0

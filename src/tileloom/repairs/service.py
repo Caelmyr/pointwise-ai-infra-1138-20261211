@@ -1,12 +1,12 @@
 """Manual field repairs and read-only comparison of packet forms."""
 
 from ..captures.api import require_sealed
-from ..contracts import check, integer, name, obj
-from ..diagnosis.api import marks
+from ..contracts import Invalid, check, integer, name, obj
+from ..diagnosis.api import interaction_contrast, marks
 from ..images.api import current
 from ..strips.api import fetch
 from .api import assemble, bind_request, decode, load, lookup, normalized_slots, stage, staged_page
-from .models import LAYOUTS, Limits, Request, instructions, measurements, occupied_intervals
+from .models import LAYOUTS, Limits, Request, ThresholdRequest, instructions, measurements, occupied_intervals
 
 
 def select(db, request, geometry):
@@ -19,20 +19,63 @@ def material(db, strip, run, slots):
     return {slot: bytes.fromhex(references[slot]['replacement']) for slot in slots}
 
 
-def prepare(db, packet):
-    request = Request.parse(packet)
+def stage_plan(db, request, slots):
+    """Validate scope/material and persist an immutable work packet.
+
+    Returns ``(plan, replayed)``.  A repeated request for the same work name
+    and the same bound scope returns the stored packet instead of rebuilding
+    it, so the original proof keeps bridging preparation and activation.
+    """
     geometry, generation, tiles = current(db, request.strip)
     state = require_sealed(db, request.strip, request.run)
-    slots = select(db, request, geometry)
-    request_digest = bind_request(request, slots)
+    ordered = normalized_slots(geometry, slots)
+    request_digest = bind_request(request, ordered)
     exists = lookup(db, request.strip, request.work)
     if exists is not None:
         check(exists['fingerprint'] == request_digest, 'work name already bound to different scope', 409)
-        return decode(exists, request.strip, request.work) | {'replayed': True}
-    replacements = material(db, request.strip, request.run, slots)
+        return decode(exists, request.strip, request.work), True
+    replacements = material(db, request.strip, request.run, ordered)
     plan = assemble(request, geometry, generation, tiles, replacements, state['receipt'])
     stage(db, request, request_digest, plan)
-    return plan | {'replayed': False}
+    return plan, False
+
+
+def prepare(db, packet):
+    # The diagnosis-driven entry accepts threshold instead of explicit slots.
+    if 'threshold' in packet and 'slots' not in packet:
+        return prepare_interaction(db, packet)
+    request = Request.parse(packet)
+    plan, replayed = stage_plan(db, request, request.slots)
+    return plan | {'replayed': replayed}
+
+
+def prepare_interaction(db, packet):
+    request = ThresholdRequest.parse(packet)
+    seal, rows, summary = interaction_contrast(
+        db, request.strip, request.run, request.threshold)
+    selected = summary['selected_slots']
+    blocked = summary['blocked_slots']
+    if not selected:
+        raise Invalid(
+            f'no coordinate reaches interaction threshold {request.threshold}; '
+            f'complete={len(summary["complete_slots"])} missing={summary["missing_slots"]}',
+            409, details={'reason': 'no-selected', 'seal': seal, **summary})
+    if blocked:
+        raise Invalid(
+            'selected coordinate has no reviewed reference in this sealed run: '
+            + ', '.join(map(str, blocked)),
+            409, details={'reason': 'missing-reference', 'seal': seal, **summary})
+    plan, replayed = stage_plan(db, request, selected)
+    diagnosis = {
+        'threshold': request.threshold,
+        'method': 'three-switch-bc-interaction',
+        'deltas': {str(row['slot']): row['interaction']['delta']
+                   for row in rows if row['slot'] in selected},
+        'selected_slots': selected,
+        'zero_delta_slots': summary['zero_delta_slots'],
+        'missing_slots': summary['missing_slots'],
+    }
+    return plan | {'replayed': replayed, 'diagnosis': diagnosis}
 
 
 def inspect_plan(db, packet):

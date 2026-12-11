@@ -6,9 +6,10 @@ import re
 
 
 class Invalid(ValueError):
-    def __init__(self, message, status=400):
+    def __init__(self, message, status=400, details=None):
         super().__init__(message)
         self.status = status
+        self.details = details
 
 
 def check(condition, message, status=400):

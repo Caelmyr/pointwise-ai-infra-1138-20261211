@@ -26,6 +26,26 @@ class Request:
         return cls(strip, run, work, layout, slots)
 
 
+@dataclass(frozen=True)
+class ThresholdRequest:
+    """Diagnosis-driven preparation: coordinates come from the interaction report."""
+
+    strip: str
+    run: str
+    work: str
+    layout: str
+    threshold: int
+
+    @classmethod
+    def parse(cls, packet):
+        obj(packet, ('strip', 'run', 'work', 'layout', 'threshold'))
+        strip, run, work = (name(packet[key], key) for key in ('strip', 'run', 'work'))
+        layout = packet['layout']
+        check(layout in LAYOUTS, 'unknown renderer packet layout')
+        threshold = integer(packet['threshold'], 'threshold', 1, 10_000_000_000)
+        return cls(strip, run, work, layout, threshold)
+
+
 def instructions(layout, geometry, current, replacements):
     positions = sorted(replacements)
     ranges = []

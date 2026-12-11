@@ -20,7 +20,7 @@ def receipt(db, strip, work):
     return result
 
 
-def release(db, plan, generation, tiles, replacements, writes):
+def release(db, plan, generation, tiles, replacements, writes, merge=None):
     strip, work, proof = (plan[key] for key in ('strip', 'work', 'proof'))
     published = write_revision(db, strip, generation, tiles, replacements, 'repair', work, proof)
     result = {'strip': strip, 'work': work, 'proof': proof, 'run': plan['run'], 'seal': plan['seal'],
@@ -30,8 +30,14 @@ def release(db, plan, generation, tiles, replacements, writes):
     result['delivery'] = []
     for row in writes:
         start = row['start']
-        stop = start + len(row['data']) // 2
-        result['delivery'].append({'start': start, 'stop': stop})
+        size = len(row['data']) // 2
+        stop = start + size
+        result['delivery'].append({'start': start, 'stop': stop, 'bytes': size})
+    # Payloads actually handed to the device.  After a rebase a whole-band
+    # (stripe) command carries the current bytes of non-target neighbour slots.
+    result['executed_writes'] = [{'start': row['start'], 'data': row['data']} for row in writes]
+    if merge is not None:
+        result['merge'] = merge
     inserted = db.execute('INSERT INTO receipt VALUES (?,?,?)', (strip, work, encode(result)))
     check(inserted.rowcount == 1, 'renderer did not record the installation', 500)
     return result

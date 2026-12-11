@@ -1,8 +1,9 @@
 """Inspection views and reviewed tile replacement sources."""
 
 from ..contracts import check, integer, name, obj
-from .api import contrast, cross_run, mark
-from .models import Comparison, Mark, distribution, extent
+from .api import contrast, cross_run, interaction_contrast, mark
+from .interaction import ANALYSIS
+from .models import Comparison, InteractionQuery, Mark, distribution, extent
 
 
 def authorize(db, packet):
@@ -13,12 +14,25 @@ def authorize(db, packet):
 
 
 def report(db, packet):
+    # A threshold-bearing diagnose packet is the three-switch interaction
+    # report; the original two-mask comparison stays the default path.
+    if 'threshold' in packet:
+        return interaction_report(db, packet)
     comparison = Comparison.parse(packet)
     strip, run, control, trial = comparison.strip, comparison.run, comparison.control, comparison.trial
     seal, rows = contrast(db, strip, run, control, trial)
     return {'strip': strip, 'run': run, 'seal': seal, 'control': control, 'trial': trial,
             'rows': rows, 'signs': distribution(rows), 'extent': extent(rows),
             'manual_slots': [row['slot'] for row in rows if row['manual_reference'] is not None]}
+
+
+def interaction_report(db, packet):
+    query = InteractionQuery.parse(packet)
+    seal, rows, summary = interaction_contrast(
+        db, query.strip, query.run, query.threshold, query.slot)
+    return {'strip': query.strip, 'run': query.run, 'seal': seal,
+            'analysis': ANALYSIS, 'threshold': query.threshold,
+            'rows': rows, **summary}
 
 
 def compare_runs(db, packet):

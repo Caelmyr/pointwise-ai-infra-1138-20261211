@@ -62,6 +62,22 @@ class Comparison:
         return cls(strip, run, control, trial)
 
 
+@dataclass(frozen=True)
+class InteractionQuery:
+    strip: str
+    run: str
+    threshold: int
+    slot: int | None = None
+
+    @classmethod
+    def parse(cls, packet):
+        obj(packet, ('strip', 'run', 'threshold'), ('slot',))
+        strip, run = (name(packet[key], key) for key in ('strip', 'run'))
+        threshold = integer(packet['threshold'], 'threshold', 1, 10_000_000_000)
+        slot = integer(packet['slot'], 'slot', 0, 127) if 'slot' in packet else None
+        return cls(strip, run, threshold, slot)
+
+
 def extent(rows):
     observed = [(item['comparison']['delta'], item['slot']) for item in rows
                 if item['comparison']['delta'] is not None]

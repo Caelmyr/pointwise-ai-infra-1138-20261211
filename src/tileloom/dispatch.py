@@ -20,6 +20,12 @@ READS = {
     'inspect-upload': captures.inspect_upload,
     'list-uploads': captures.list_uploads,
     'diagnose': diagnosis.report,
+    'interaction': diagnosis.interaction_report,
+    'interaction-report': diagnosis.interaction_report,
+    'interaction-diagnosis': diagnosis.interaction_report,
+    'triple-diagnose': diagnosis.interaction_report,
+    'three-switch': diagnosis.interaction_report,
+    'three-switch-diagnosis': diagnosis.interaction_report,
     'compare-slot': diagnosis.compare_slot,
     'compare-runs': diagnosis.compare_runs,
     'reference-material': diagnosis.baseline_material,
@@ -57,6 +63,10 @@ WRITES = {
     'mark-reference': diagnosis.authorize,
     'publish-layer': images.publish_layer,
     'prepare': repairs.prepare,
+    'prepare-interaction': repairs.prepare_interaction,
+    'prepare-threshold': repairs.prepare_interaction,
+    'prepare-from-diagnosis': repairs.prepare_interaction,
+    'prepare-three-switch': repairs.prepare_interaction,
     'activate': receiver.activate,
 }
 

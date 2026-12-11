@@ -4,6 +4,7 @@ from ..captures.api import observations, require_sealed
 from ..captures.models import per_slot
 from ..contracts import check, hexbytes
 from ..strips.api import fetch
+from .interaction import build_rows, summarize
 from .models import simple_difference
 
 
@@ -49,6 +50,21 @@ def contrast(db, strip, run, control, trial, slot_filter=None):
             'manual_reference': candidate,
         })
     return state['receipt'], report
+
+
+def interaction_contrast(db, strip, run, threshold, slot_filter=None):
+    """Build the three-switch B*C interaction report from one sealed capture."""
+    config = fetch(db, strip)
+    state = require_sealed(db, strip, run)
+    if slot_filter is None:
+        slots = list(range(config.tile_count))
+    else:
+        slots = [config.slot(slot_filter)]
+    rows = observations(db, strip, run, slot_filter)
+    samples = per_slot(rows)
+    references = marks(db, strip, run)
+    report = build_rows(slots, samples, references, threshold)
+    return state['receipt'], report, summarize(report)
 
 
 def cross_run(db, strip, before, after):

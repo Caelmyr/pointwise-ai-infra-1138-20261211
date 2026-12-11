@@ -30,11 +30,39 @@ class TestReceiver(DeskCase):
         self.reject(404, 'receipt', EDGE | {'work': 'field'}, 'no published')
         self.assertEqual(self.op('read-image', EDGE)['generation'], 0)
 
-    def test_baseline_manual_requires_prepared_generation(self):
+    def test_old_work_rebases_when_layer_only_touches_unselected_slot(self):
         plan = self.stage('stripe')
         self.layer()
-        self.reject(409, 'activate', EDGE | {'work': 'field', 'proof': plan['proof']}, 'older generation')
-        self.assertEqual(self.op('image-bytes', EDGE | {'start': 0, 'stop': 9})['data'], '4142434e455758595a')
+        released = self.activate(plan)
+        self.assertEqual(released['replayed'], False)
+        self.assertEqual(released['merge']['mode'], 'rebase')
+        self.assertEqual(released['merge']['base_generation'], 0)
+        self.assertEqual(released['merge']['current_generation'], 1)
+        self.assertEqual(released['merge']['preserved_neighbor_slots'], [1])
+        self.assertEqual((released['before_generation'], released['version']['generation']), (1, 2))
+        self.assertEqual(released['version']['slots'], [0, 2])
+        self.assertEqual(released['writes'], {'commands': 1, 'payload_bytes': 9})
+        image = self.op('read-image', EDGE)
+        self.assertEqual((image['generation'], image['digest']), (2, released['version']['digest']))
+        self.assertEqual([tile['data'] for tile in image['tiles']], ['616263', '4e4557', '78797a'])
+        receipt = self.op('receipt', EDGE | {'work': 'field'})
+        self.assertEqual(receipt['executed_writes'],
+                         [{'start': 0, 'data': '6162634e455778797a'}])
+        self.assertTrue(self.op('compare-publication', EDGE | {'work': 'field'})['same_content'])
+
+    def test_drifted_target_conflicts_and_keeps_existing_image(self):
+        plan = self.stage('spans')
+        self.layer(slot=0, source='moving', data='515253', expected=0)
+        with self.assertRaises(Invalid) as pending:
+            self.activate(plan)
+        self.assertEqual(pending.exception.status, 409)
+        self.assertEqual(pending.exception.details['reason'], 'target-drift')
+        self.assertEqual(pending.exception.details['conflicts'],
+                         [{'slot': 0, 'prepared_before': '414243', 'current': '515253'}])
+        image = self.op('read-image', EDGE)
+        self.assertEqual(image['generation'], 1)
+        self.assertEqual([tile['data'] for tile in image['tiles']],
+                         ['515253', '646566', '58595a'])
         self.reject(404, 'receipt', EDGE | {'work': 'field'}, 'no published')
 
     def test_foreign_overlapping_or_partial_writes_cannot_form_an_image(self):
